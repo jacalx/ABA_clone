@@ -53,7 +53,7 @@ object FirebaseRepository {
                         .addOnFailureListener { e ->
                             Log.e("FirebaseRepository", "Firestore write failed", e)
                             RegistrationState.reset()
-                            onSuccess()
+                            onError(e.message ?: "Failed to save profile")
                         }
                 } else {
                     task.exception?.message?.let { onError(it) } ?: run { onError("Registration failed") }
@@ -118,6 +118,60 @@ object FirebaseRepository {
             .addOnFailureListener { e ->
                 Log.e("FirebaseRepository", "Failed to get balance", e)
                 onResult(null)
+            }
+    }
+
+    fun getCurrentUserProfile(onResult: (String?, Double?) -> Unit) {
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user == null) {
+            onResult(null, null)
+            return
+        }
+
+        FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(user.uid)
+            .get()
+            .addOnSuccessListener { document ->
+                if (document != null && document.exists()) {
+                    val name = document.getString("fullName")
+                    val balance = document.getDouble("balance")
+                    onResult(name, balance)
+                } else {
+                    onResult(null, null)
+                }
+            }
+            .addOnFailureListener { e ->
+                Log.e("FirebaseRepository", "Failed to get user profile", e)
+                onResult(null, null)
+            }
+    }
+
+    fun fetchAndPopulateProfile(onDone: () -> Unit = {}) {
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user == null) {
+            onDone()
+            return
+        }
+
+        FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(user.uid)
+            .get()
+            .addOnSuccessListener { document ->
+                if (document != null && document.exists()) {
+                    RegistrationState.fullName = document.getString("fullName") ?: ""
+                    RegistrationState.phone = document.getString("phone") ?: ""
+                    RegistrationState.email = document.getString("email") ?: ""
+                    RegistrationState.idNumber = document.getString("idNumber") ?: ""
+                    RegistrationState.dateOfBirth = document.getString("dateOfBirth") ?: ""
+                    RegistrationState.kycVerified = document.getBoolean("kycVerified") ?: false
+                }
+                onDone()
+            }
+            .addOnFailureListener { e ->
+                Log.e("FirebaseRepository", "Failed to fetch profile for RegistrationState", e)
+                onDone()
             }
     }
 }

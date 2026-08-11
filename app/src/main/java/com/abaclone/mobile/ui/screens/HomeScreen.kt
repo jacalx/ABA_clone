@@ -32,7 +32,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.sp
+import com.abaclone.mobile.data.FirebaseRepository
 import com.abaclone.mobile.data.MockData
 import com.abaclone.mobile.data.RegistrationState
 import com.abaclone.mobile.model.QuickAction
@@ -52,6 +58,26 @@ fun HomeScreen(
     onSeeAllTransactions: () -> Unit,
     onAccountClick: () -> Unit
 ) {
+    var userName by remember { mutableStateOf(RegistrationState.fullName.ifEmpty { MockData.account.holderName }) }
+    var userBalance by remember { mutableStateOf(MockData.account.balance) }
+
+    LaunchedEffect(Unit) {
+        FirebaseRepository.fetchAndPopulateProfile {
+            // After populating RegistrationState, also update local UI state
+            if (RegistrationState.fullName.isNotEmpty()) userName = RegistrationState.fullName
+        }
+        FirebaseRepository.getCurrentUserProfile { name, balance ->
+            if (name != null) userName = name
+            if (balance != null) userBalance = balance
+        }
+    }
+
+    val currentAccount = UserAccount(
+        holderName = userName,
+        accountNumber = MockData.account.accountNumber,
+        balance = userBalance
+    )
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -79,7 +105,7 @@ fun HomeScreen(
                     Column(modifier = Modifier.padding(start = 10.dp)) {
                         Text("Welcome!", fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
                         Text(
-                            RegistrationState.fullName.ifEmpty { MockData.account.holderName },
+                            userName,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = AbaGold
@@ -110,7 +136,7 @@ fun HomeScreen(
 
         item { Spacer(Modifier.height(18.dp)) }
 
-        item { BalanceCard(account = MockData.account) }
+        item { BalanceCard(account = currentAccount) }
 
         item { Spacer(Modifier.height(22.dp)) }
 
